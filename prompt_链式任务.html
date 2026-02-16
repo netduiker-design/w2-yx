@@ -1,0 +1,507 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI 提示词工程实训考核系统</title>
+    <style>
+        :root {
+            --primary: #2563eb;       /* 主色调：蓝 */
+            --accent-purple: #9333ea; /* 任务2色调 */
+            --accent-green: #16a34a;  /* 任务3色调 */
+            --bg-body: #f1f5f9;
+            --bg-panel: #ffffff;
+            --border: #e2e8f0;
+            --text-main: #1e293b;
+            --text-sub: #64748b;
+            --console-bg: #0f172a;
+            --console-text: #e2e8f0;
+        }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+        body {
+            font-family: 'Segoe UI', system-ui, sans-serif;
+            background: var(--bg-body);
+            color: var(--text-main);
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+
+        /* --- 顶部导航 --- */
+        header {
+            height: 60px;
+            background: var(--bg-panel);
+            border-bottom: 1px solid var(--border);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 0 24px;
+            box-shadow: 0 1px 2px rgba(0,0,0,0.05);
+            flex-shrink: 0;
+        }
+        .app-title { font-weight: 700; font-size: 1.1rem; color: var(--primary); display: flex; align-items: center; gap: 10px; }
+        .exam-info { display: flex; gap: 24px; font-size: 0.9rem; color: var(--text-sub); align-items: center; }
+        .timer { font-family: 'Courier New', monospace; font-weight: 700; color: #dc2626; font-size: 1.1rem; }
+
+        /* --- 主容器布局 --- */
+        .layout-container {
+            display: flex;
+            flex: 1;
+            height: calc(100vh - 60px);
+        }
+
+        /* --- 左侧：试题区 --- */
+        .panel-left {
+            width: 400px;
+            background: var(--bg-panel);
+            border-right: 1px solid var(--border);
+            display: flex;
+            flex-direction: column;
+            flex-shrink: 0;
+        }
+        .panel-header {
+            padding: 16px 20px;
+            border-bottom: 1px solid var(--border);
+            font-weight: 600;
+            background: #f8fafc;
+        }
+        .question-body {
+            padding: 24px;
+            overflow-y: auto;
+            line-height: 1.6;
+        }
+        .scenario-card {
+            background: #fff7ed;
+            border: 1px solid #ffedd5;
+            padding: 16px;
+            border-radius: 8px;
+            margin-bottom: 20px;
+            font-size: 0.9rem;
+            color: #9a3412;
+        }
+        .input-sample {
+            background: #f1f5f9;
+            padding: 12px;
+            border-left: 4px solid #cbd5e1;
+            font-size: 0.85rem;
+            margin: 10px 0 20px 0;
+            font-family: monospace;
+        }
+        .task-req { margin-bottom: 15px; }
+        .badge { display: inline-block; padding: 2px 8px; border-radius: 4px; font-size: 0.75rem; color: #fff; margin-right: 6px; font-weight: 600; }
+        .bg-blue { background: var(--primary); }
+        .bg-purple { background: var(--accent-purple); }
+        .bg-green { background: var(--accent-green); }
+
+        /* --- 右侧：工作区 --- */
+        .panel-right {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            padding: 16px;
+            gap: 16px;
+            min-width: 0;
+        }
+
+        /* 上半部分：Tab 输入区 */
+        .editor-section {
+            flex: 1;
+            background: var(--bg-panel);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            display: flex;
+            flex-direction: column;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+            min-height: 320px;
+        }
+
+        /* Tab 按钮栏 */
+        .tabs {
+            display: flex;
+            background: #f8fafc;
+            border-bottom: 1px solid var(--border);
+            border-radius: 8px 8px 0 0;
+        }
+        .tab-btn {
+            padding: 12px 24px;
+            border: none;
+            background: transparent;
+            cursor: pointer;
+            font-weight: 500;
+            color: var(--text-sub);
+            border-right: 1px solid var(--border);
+            transition: all 0.2s;
+            position: relative;
+        }
+        .tab-btn:hover { background: #fff; color: var(--primary); }
+        .tab-btn.active { background: #fff; color: var(--primary); font-weight: 700; }
+        .tab-btn.active::after {
+            content: ''; position: absolute; top: 0; left: 0; right: 0; height: 3px; background: var(--primary);
+        }
+
+        /* Tab 内容区 */
+        .tab-pane {
+            flex: 1;
+            padding: 20px;
+            display: none; /* 默认隐藏 */
+            flex-direction: column;
+        }
+        .tab-pane.active { display: flex; }
+
+        /* 上下文引用提示框 */
+        .context-box {
+            background: #eff6ff;
+            border: 1px dashed var(--primary);
+            color: #1e3a8a;
+            padding: 10px 16px;
+            border-radius: 6px;
+            margin-bottom: 15px;
+            font-size: 0.85rem;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+        .context-box code {
+            background: #fff;
+            padding: 2px 6px;
+            border-radius: 4px;
+            border: 1px solid #bfdbfe;
+            color: #d97706;
+            font-family: monospace;
+            font-weight: 700;
+        }
+
+        textarea {
+            flex: 1;
+            width: 100%;
+            padding: 16px;
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            font-family: 'Consolas', 'Monaco', monospace;
+            font-size: 14px;
+            resize: none;
+            outline: none;
+            background: #fafafa;
+            line-height: 1.5;
+        }
+        textarea:focus {
+            border-color: var(--primary);
+            background: #fff;
+            box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.1);
+        }
+
+        /* 底部操作栏 */
+        .action-bar {
+            padding: 12px 20px;
+            border-top: 1px solid var(--border);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            background: #fff;
+            border-radius: 0 0 8px 8px;
+        }
+        .run-btn {
+            background: var(--primary);
+            color: white;
+            border: none;
+            padding: 10px 28px;
+            border-radius: 6px;
+            font-weight: 600;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            transition: background 0.2s;
+        }
+        .run-btn:hover:not(:disabled) { background: #1d4ed8; box-shadow: 0 2px 4px rgba(37, 99, 235, 0.3); }
+        .run-btn:disabled { background: #94a3b8; cursor: not-allowed; }
+
+        /* 下半部分：终端控制台 */
+        .terminal-section {
+            height: 35%;
+            background: var(--console-bg);
+            border-radius: 8px;
+            display: flex;
+            flex-direction: column;
+            border: 1px solid #334155;
+            overflow: hidden;
+        }
+        .terminal-header {
+            background: #1e293b;
+            padding: 8px 16px;
+            color: #94a3b8;
+            font-size: 0.8rem;
+            display: flex;
+            justify-content: space-between;
+            border-bottom: 1px solid #334155;
+            font-family: sans-serif;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+        .terminal-body {
+            flex: 1;
+            padding: 16px;
+            overflow-y: auto;
+            font-family: 'Consolas', monospace;
+            font-size: 13px;
+            color: var(--console-text);
+        }
+
+        /* 日志条目样式 */
+        .log-entry { margin-bottom: 12px; opacity: 0; animation: slideIn 0.3s forwards; }
+        @keyframes slideIn { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
+        
+        .log-tag { display: inline-block; padding: 2px 6px; border-radius: 3px; font-size: 11px; margin-right: 8px; font-weight: bold; }
+        .tag-sys { background: #334155; color: #fbbf24; }
+        .tag-t1 { background: #1e3a8a; color: #93c5fd; }
+        .tag-t2 { background: #4c1d95; color: #d8b4fe; }
+        .tag-t3 { background: #064e3b; color: #86efac; }
+        
+        .log-content { display: inline; white-space: pre-wrap; line-height: 1.5; }
+        .highlight-var { color: #fbbf24; font-weight: bold; }
+
+        /* 加载动画 */
+        .spinner { width: 16px; height: 16px; border: 2px solid #fff; border-top-color: transparent; border-radius: 50%; animation: spin 1s linear infinite; }
+        @keyframes spin { to { transform: rotate(360deg); } }
+
+    </style>
+</head>
+<body>
+
+    <header>
+        <div class="app-title">⚡ Prompt Engineering Lab</div>
+        <div class="exam-info">
+            <span>考生: Student_01</span>
+            <span>状态: <span style="color:#10b981">进行中</span></span>
+            <span>剩余时间: <span class="timer" id="timer">45:00</span></span>
+        </div>
+    </header>
+
+    <div class="layout-container">
+        <div class="panel-left">
+            <div class="panel-header">📝 试题要求</div>
+            <div class="question-body">
+                <div class="scenario-card">
+                    <strong>场景背景：</strong><br>
+                    你需要构建一个自动化的“客户反馈分析流”。输入是一条用户的真实评价，输出需要经过三个步骤的处理。
+                </div>
+
+                <h4>输入素材 (Input)</h4>
+                <div class="input-sample">
+                    "我上周买了你们的智能手表，用了三天。续航能力确实像广告说的那样很强，充一次电用了两天还有电。但是表带有点硬，戴着睡觉不舒服。另外，APP同步数据经常失败，希望改进。"
+                </div>
+
+                <div class="task-req">
+                    <h4><span class="badge bg-blue">Step 1</span>情感与意图分析</h4>
+                    <p>提取用户的核心观点，并判断整体情感倾向（正面/负面/中性）。</p>
+                </div>
+
+                <div class="task-req">
+                    <h4><span class="badge bg-purple">Step 2</span>客服回复生成</h4>
+                    <p><strong>关键要求：</strong>引用 Step 1 的分析结果，针对性地生成一条 100 字以内的安抚性回复。</p>
+                </div>
+
+                <div class="task-req">
+                    <h4><span class="badge bg-green">Step 3</span>工单格式化</h4>
+                    <p><strong>关键要求：</strong>引用 Step 2 的回复内容，将整个事件整理为 JSON 格式，包含 issue_type, sentiment, reply_content。</p>
+                </div>
+                
+                <hr style="margin: 20px 0; border: 0; border-top: 1px solid #eee;">
+                <p style="font-size: 0.85rem; color: #666;">
+                    ⚠️ <strong>注意：</strong> 本系统模拟链式调用（Chain）。必须在提示词中使用变量来引用上一步的结果。
+                </p>
+            </div>
+        </div>
+
+        <div class="panel-right">
+            
+            <div class="editor-section">
+                <div class="tabs">
+                    <button class="tab-btn active" onclick="openTab('t1')">任务 1: 分析</button>
+                    <button class="tab-btn" onclick="openTab('t2')">任务 2: 回复</button>
+                    <button class="tab-btn" onclick="openTab('t3')">任务 3: 格式化</button>
+                </div>
+
+                <div id="tab-t1" class="tab-pane active">
+                    <textarea id="input-t1" placeholder="在此编写任务 1 的提示词...&#10;建议：请提取以下评论的关键点..."></textarea>
+                </div>
+
+                <div id="tab-t2" class="tab-pane">
+                    <div class="context-box">
+                        <span>💡 提示：任务 1 的输出结果已存储。请在提示词中使用变量 <code>{{OUTPUT_TASK1}}</code> 进行引用。</span>
+                    </div>
+                    <textarea id="input-t2" placeholder="在此编写任务 2 的提示词...&#10;示例：请根据 {{OUTPUT_TASK1}} 中的分析结果，写一条回复..."></textarea>
+                </div>
+
+                <div id="tab-t3" class="tab-pane">
+                    <div class="context-box">
+                        <span>💡 提示：任务 2 的输出结果已存储。请在提示词中使用变量 <code>{{OUTPUT_TASK2}}</code> 进行引用。</span>
+                    </div>
+                    <textarea id="input-t3" placeholder="在此编写任务 3 的提示词...&#10;示例：请将 {{OUTPUT_TASK2}} 的内容整理为 JSON..."></textarea>
+                </div>
+
+                <div class="action-bar">
+                    <div style="font-size: 0.9rem; color: #64748b;">
+                        剩余运行次数：<strong style="color: #e11d48;" id="run-count">3</strong> / 3
+                    </div>
+                    <button class="run-btn" id="btn-run" onclick="executeChain()">
+                        <span id="btn-icon">▶</span> 执行工作流
+                    </button>
+                </div>
+            </div>
+
+            <div class="terminal-section">
+                <div class="terminal-header">
+                    <span>Console Output</span>
+                    <span id="status-text">IDLE</span>
+                </div>
+                <div class="terminal-body" id="console-output">
+                    <div style="color: #666;">> System Ready.<br>> 请完善上方三个 Tab 的提示词，点击执行以启动链式模拟。</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // --- 核心逻辑 ---
+        
+        let attemptsLeft = 3;
+        const terminal = document.getElementById('console-output');
+        const statusText = document.getElementById('status-text');
+        
+        // 倒计时逻辑
+        let timeLeft = 45 * 60;
+        setInterval(() => {
+            if(timeLeft > 0) {
+                timeLeft--;
+                const m = Math.floor(timeLeft / 60).toString().padStart(2, '0');
+                const s = (timeLeft % 60).toString().padStart(2, '0');
+                document.getElementById('timer').innerText = `${m}:${s}`;
+            }
+        }, 1000);
+
+        // Tab 切换
+        function openTab(tabId) {
+            // 按钮样式
+            document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+            event.currentTarget.classList.add('active');
+            // 内容显示
+            document.querySelectorAll('.tab-pane').forEach(p => p.classList.remove('active'));
+            document.getElementById('tab-' + tabId).classList.add('active');
+        }
+
+        // 写入日志工具
+        function log(tag, content, type = 'sys') {
+            const entry = document.createElement('div');
+            entry.className = 'log-entry';
+            
+            let tagClass = 'tag-sys';
+            if (type === 't1') tagClass = 'tag-t1';
+            if (type === 't2') tagClass = 'tag-t2';
+            if (type === 't3') tagClass = 'tag-t3';
+
+            entry.innerHTML = `<span class="log-tag ${tagClass}">${tag}</span><span class="log-content">${content}</span>`;
+            terminal.appendChild(entry);
+            terminal.scrollTop = terminal.scrollHeight; // 自动滚动到底部
+        }
+
+        // 模拟等待
+        const wait = (ms) => new Promise(resolve => setTimeout(resolve, ms));
+
+        // 执行链条
+        async function executeChain() {
+            const p1 = document.getElementById('input-t1').value.trim();
+            const p2 = document.getElementById('input-t2').value.trim();
+            const p3 = document.getElementById('input-t3').value.trim();
+
+            if (!p1 || !p2 || !p3) {
+                alert("请先完成所有 3 个任务的提示词编写！");
+                return;
+            }
+
+            if (attemptsLeft <= 0) {
+                alert("考试次数已用尽！");
+                return;
+            }
+
+            // 锁定界面
+            attemptsLeft--;
+            document.getElementById('run-count').innerText = attemptsLeft;
+            const btn = document.getElementById('btn-run');
+            btn.disabled = true;
+            btn.innerHTML = '<div class="spinner"></div> 执行中...';
+            terminal.innerHTML = ''; // 清屏
+            
+            try {
+                // --- 阶段 1 ---
+                statusText.innerText = "RUNNING TASK 1";
+                log("SYSTEM", "启动任务链... 初始化 Context...");
+                await wait(1000);
+                
+                log("TASK 1", "正在分析用户评论...", "t1");
+                log("PROMPT", p1, "t1");
+                await wait(1500);
+                
+                const result1 = "1. 优点：续航强（2天+）\n2. 缺点：表带硬（舒适度差）、APP同步失败（软件Bug）\n3. 情感：混合（正面硬件，负面体验）";
+                log("OUTPUT", result1, "t1");
+
+                // --- 阶段 2 ---
+                await wait(1000);
+                statusText.innerText = "RUNNING TASK 2";
+                
+                // 检测引用
+                if (p2.includes('{{OUTPUT_TASK1}}')) {
+                    log("SYSTEM", "检测到变量引用，正在注入 Task 1 结果...", "sys");
+                } else {
+                    log("WARNING", "提示词中未检测到 {{OUTPUT_TASK1}}，这可能导致上下文丢失！", "sys");
+                }
+                
+                await wait(1000);
+                log("TASK 2", "正在生成客服回复...", "t2");
+                log("PROMPT", p2, "t2");
+                await wait(2000);
+                
+                const result2 = "亲爱的用户，抱歉给您带来不好的体验。收到您关于表带偏硬和APP同步问题的反馈，我们已记录并反馈给产品部门。关于同步失败，建议您尝试重启蓝牙或更新APP版本。感谢您对续航能力的认可，我们会继续努力！🌹";
+                log("OUTPUT", result2, "t2");
+
+                // --- 阶段 3 ---
+                await wait(1000);
+                statusText.innerText = "RUNNING TASK 3";
+                
+                if (p3.includes('{{OUTPUT_TASK2}}')) {
+                    log("SYSTEM", "检测到变量引用，正在注入 Task 2 结果...", "sys");
+                }
+                
+                log("TASK 3", "正在格式化数据...", "t3");
+                await wait(1500);
+                
+                const result3 = JSON.stringify({
+                    "issue_type": ["Comfort", "Software_Sync"],
+                    "sentiment": "Mixed",
+                    "reply_content": result2
+                }, null, 2);
+                log("OUTPUT", result3, "t3");
+
+                // --- 结束 ---
+                await wait(500);
+                statusText.innerText = "COMPLETED";
+                log("SYSTEM", "✅ 工作流执行完毕。", "sys");
+
+            } catch (err) {
+                log("ERROR", "执行过程中发生错误。", "sys");
+            } finally {
+                // 恢复按钮（如果有剩余次数）
+                if (attemptsLeft > 0) {
+                    btn.disabled = false;
+                    btn.innerHTML = '<span id="btn-icon">▶</span> 执行工作流';
+                } else {
+                    btn.innerHTML = '次数耗尽';
+                }
+            }
+        }
+    </script>
+</body>
+</html>

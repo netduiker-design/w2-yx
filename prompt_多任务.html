@@ -1,0 +1,525 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>万维捷通 AI 提示词分步实训系统</title>
+    <style>
+        :root {
+            --primary: #3b82f6;
+            --primary-hover: #2563eb;
+            --bg-light: #f8fafc;
+            --border: #e2e8f0;
+            --text-dark: #1e293b;
+            --text-gray: #64748b;
+            --console-bg: #1e1e1e;
+            --console-text: #d4d4d4;
+            --header-height: 60px;
+        }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            background: var(--bg-light);
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden; /* 禁止整页滚动 */
+        }
+
+        /* 顶部导航 */
+        header {
+            height: var(--header-height);
+            background: #fff;
+            border-bottom: 1px solid var(--border);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 0 24px;
+            flex-shrink: 0;
+            box-shadow: 0 1px 2px rgba(0,0,0,0.05);
+        }
+        .header-title { font-weight: 700; font-size: 1.1rem; color: var(--text-dark); }
+        .exam-meta { display: flex; gap: 20px; font-size: 0.9rem; color: var(--text-gray); }
+        .timer { font-family: monospace; font-weight: bold; color: #ef4444; }
+
+        /* 主布局容器 */
+        .main-container {
+            flex: 1;
+            display: flex;
+            height: calc(100vh - var(--header-height));
+        }
+
+        /* 左侧：试题面板 */
+        .panel-left {
+            width: 380px;
+            background: #fff;
+            border-right: 1px solid var(--border);
+            display: flex;
+            flex-direction: column;
+            flex-shrink: 0;
+        }
+        
+        .panel-header {
+            padding: 16px;
+            border-bottom: 1px solid var(--border);
+            font-weight: 600;
+            background: #f1f5f9;
+            color: var(--text-dark);
+        }
+
+        .scroll-content {
+            padding: 20px;
+            overflow-y: auto;
+            flex: 1;
+            font-size: 0.95rem;
+            line-height: 1.6;
+            color: #334155;
+        }
+
+        .scenario-box {
+            background: #fffbe6;
+            border: 1px solid #ffe58f;
+            padding: 12px;
+            border-radius: 6px;
+            margin: 10px 0 20px 0;
+            font-size: 0.9rem;
+        }
+
+        /* 右侧：工作区面板 */
+        .panel-right {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            background: var(--bg-light);
+            padding: 16px;
+            gap: 16px;
+            min-width: 0; /* 防止Flex子元素溢出 */
+        }
+
+        /* 上半部分：Tab 输入区 */
+        .input-section {
+            flex: 1; /* 占据剩余空间 */
+            background: #fff;
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            display: flex;
+            flex-direction: column;
+            min-height: 300px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.02);
+        }
+
+        /* Tab 导航 */
+        .tabs-nav {
+            display: flex;
+            background: #f8fafc;
+            border-bottom: 1px solid var(--border);
+            border-radius: 8px 8px 0 0;
+        }
+
+        .tab-btn {
+            padding: 12px 24px;
+            border: none;
+            background: transparent;
+            font-weight: 600;
+            color: var(--text-gray);
+            cursor: pointer;
+            border-right: 1px solid var(--border);
+            transition: all 0.2s;
+            position: relative;
+        }
+        
+        .tab-btn:hover { background: #f1f5f9; color: var(--primary); }
+        .tab-btn.active {
+            background: #fff;
+            color: var(--primary);
+            border-bottom: 2px solid transparent; /* 盖住底边框 */
+        }
+        .tab-btn.active::after {
+            content: '';
+            position: absolute;
+            top: 0; left: 0; right: 0; height: 3px;
+            background: var(--primary);
+        }
+
+        /* Tab 内容 */
+        .tab-content {
+            flex: 1;
+            padding: 0;
+            display: none; /* 默认隐藏 */
+            flex-direction: column;
+        }
+        .tab-content.active { display: flex; }
+
+        .editor-container {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            padding: 15px;
+        }
+
+        .editor-label {
+            margin-bottom: 8px;
+            font-size: 0.85rem;
+            color: var(--text-gray);
+            display: flex;
+            justify-content: space-between;
+        }
+
+        textarea {
+            flex: 1;
+            width: 100%;
+            padding: 15px;
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            font-family: 'Consolas', 'Monaco', monospace;
+            font-size: 14px;
+            resize: none;
+            outline: none;
+            line-height: 1.5;
+            background: #fafafa;
+        }
+        textarea:focus {
+            border-color: var(--primary);
+            background: #fff;
+            box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.1);
+        }
+
+        /* 控制栏 */
+        .control-bar {
+            padding: 12px 16px;
+            border-top: 1px solid var(--border);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            background: #fff;
+            border-radius: 0 0 8px 8px;
+        }
+
+        .execution-count {
+            font-size: 0.9rem;
+            color: var(--text-dark);
+        }
+        .count-num { color: #d97706; font-weight: bold; }
+
+        .btn-run {
+            background: var(--primary);
+            color: #fff;
+            border: none;
+            padding: 10px 24px;
+            border-radius: 6px;
+            font-weight: 600;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        .btn-run:disabled { background: #94a3b8; cursor: not-allowed; }
+        .btn-run:hover:not(:disabled) { background: var(--primary-hover); }
+
+        /* 下半部分：输出终端 */
+        .output-section {
+            height: 35%; /* 固定高度占比 */
+            background: var(--console-bg);
+            border-radius: 8px;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+            border: 1px solid #333;
+        }
+
+        .console-header {
+            padding: 8px 16px;
+            background: #2d2d2d;
+            border-bottom: 1px solid #404040;
+            color: #a3a3a3;
+            font-size: 0.8rem;
+            display: flex;
+            justify-content: space-between;
+        }
+
+        .console-body {
+            flex: 1;
+            padding: 16px;
+            overflow-y: auto;
+            font-family: 'Consolas', monospace;
+            font-size: 13px;
+            color: var(--console-text);
+        }
+
+        /* 日志样式 */
+        .log-item { margin-bottom: 12px; line-height: 1.5; opacity: 0; animation: fadeSlide 0.3s forwards; }
+        .log-meta { color: #6b7280; margin-bottom: 4px; font-size: 11px; text-transform: uppercase; letter-spacing: 0.5px; }
+        .log-text { white-space: pre-wrap; }
+        
+        .c-blue { color: #60a5fa; } /* 任务1色 */
+        .c-purple { color: #c084fc; } /* 任务2色 */
+        .c-green { color: #4ade80; } /* 任务3色 */
+        .c-yellow { color: #fbbf24; } /* 系统提示 */
+
+        @keyframes fadeSlide {
+            from { opacity: 0; transform: translateY(5px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        /* 加载圆圈 */
+        .spinner {
+            width: 14px; height: 14px;
+            border: 2px solid #fff;
+            border-top-color: transparent;
+            border-radius: 50%;
+            animation: spin 0.8s linear infinite;
+        }
+        @keyframes spin { to { transform: rotate(360deg); } }
+
+    </style>
+</head>
+<body>
+
+    <header>
+        <div class="header-title">📜 Prompt Engineering 实训考试</div>
+        <div class="exam-meta">
+            <span>考生: S-2024001</span>
+            <span>剩余时间: <span class="timer" id="timer">00:45:00</span></span>
+        </div>
+    </header>
+
+    <div class="main-container">
+        <div class="panel-left">
+            <div class="panel-header">试题内容</div>
+            <div class="scroll-content">
+                <h3>任务背景</h3>
+                <div class="scenario-box">
+                    你正在为一家科技媒体开发自动新闻摘要系统。我们需要将一篇长篇技术文章转化为适合不同平台发布的内容。
+                </div>
+
+                <h4>原始素材 (Input Context)</h4>
+                <p style="font-size: 0.85rem; background: #f8fafc; padding: 10px; border-left: 3px solid #ccc; margin-bottom: 20px;">
+                    OpenAI 昨日发布了 GPT-4o 模型，该模型实现了文本、音频和图像的端到端实时处理能力。相比前代，响应速度提升了 2倍，且成本降低了 50%。发布会现场演示了实时语音翻译和情绪识别功能... (下略 2000 字)
+                </p>
+
+                <h4>作答要求</h4>
+                <ul style="padding-left: 20px; margin-bottom: 15px;">
+                    <li style="margin-bottom:8px;">
+                        <strong>任务 1 (Tab 1):</strong><br>
+                        编写提示词，提取文章中的 5 个核心技术参数（KPIs）。
+                    </li>
+                    <li style="margin-bottom:8px;">
+                        <strong>任务 2 (Tab 2):</strong><br>
+                        编写提示词，基于任务 1 的结果，生成一段 50 字的微博风格快讯。
+                    </li>
+                    <li>
+                        <strong>任务 3 (Tab 3):</strong><br>
+                        编写提示词，生成一个 JSON 格式的数据结构，包含标题、摘要、标签。
+                    </li>
+                </ul>
+                <p style="color: #666; font-size: 0.85rem;">*系统将依次执行您的三个提示词，请确保逻辑连贯。</p>
+            </div>
+        </div>
+
+        <div class="panel-right">
+            
+            <div class="input-section">
+                <div class="tabs-nav">
+                    <button class="tab-btn active" onclick="switchTab('task1')">任务 1: 提取参数</button>
+                    <button class="tab-btn" onclick="switchTab('task2')">任务 2: 微博文案</button>
+                    <button class="tab-btn" onclick="switchTab('task3')">任务 3: JSON格式化</button>
+                </div>
+
+                <div class="tab-content active" id="tab-task1">
+                    <div class="editor-container">
+                        <div class="editor-label">
+                            <span>请输入针对 <strong>任务 1</strong> 的提示词：</span>
+                            <span style="color:#3b82f6">建议使用 Zero-shot 策略</span>
+                        </div>
+                        <textarea id="input-task1" placeholder="例如：请阅读以下文章，提取出关键的技术指标..."></textarea>
+                    </div>
+                </div>
+
+                <div class="tab-content" id="tab-task2">
+                    <div class="editor-container">
+                        <div class="editor-label">
+                            <span>请输入针对 <strong>任务 2</strong> 的提示词：</span>
+                            <span style="color:#c084fc">注意风格控制</span>
+                        </div>
+                        <textarea id="input-task2" placeholder="基于提取的参数，请撰写一条微博..."></textarea>
+                    </div>
+                </div>
+
+                <div class="tab-content" id="tab-task3">
+                    <div class="editor-container">
+                        <div class="editor-label">
+                            <span>请输入针对 <strong>任务 3</strong> 的提示词：</span>
+                            <span style="color:#10b981">要求严格的 Output Format</span>
+                        </div>
+                        <textarea id="input-task3" placeholder="请将结果转换为 JSON 格式，字段包括..."></textarea>
+                    </div>
+                </div>
+
+                <div class="control-bar">
+                    <div class="execution-count">
+                        剩余执行次数: <span class="count-num" id="remain-count">3</span> / 3
+                    </div>
+                    <button class="btn-run" id="btn-run" onclick="runAllTasks()">
+                        <span class="btn-text">🚀 执行所有提示词</span>
+                    </button>
+                </div>
+            </div>
+
+            <div class="output-section">
+                <div class="console-header">
+                    <span>TERMINAL OUTPUT</span>
+                    <span id="status-indicator">READY</span>
+                </div>
+                <div class="console-body" id="console-log">
+                    <div class="log-item" style="color: #666;">
+                        > 等待指令...<br>
+                        > 请在上方 Tabs 中分别输入提示词，点击执行后，系统将按顺序运行三个任务。
+                    </div>
+                </div>
+            </div>
+
+        </div>
+    </div>
+
+    <script>
+        // 状态管理
+        let remainingRuns = 3;
+        const totalDuration = 45 * 60; // 秒
+        let timerSeconds = totalDuration;
+
+        // 切换 Tab 函数
+        function switchTab(taskId) {
+            // 1. 处理按钮样式
+            document.querySelectorAll('.tab-btn').forEach(btn => {
+                btn.classList.remove('active');
+            });
+            event.currentTarget.classList.add('active');
+
+            // 2. 处理内容显示
+            document.querySelectorAll('.tab-content').forEach(content => {
+                content.classList.remove('active');
+            });
+            document.getElementById('tab-' + taskId).classList.add('active');
+        }
+
+        // 倒计时逻辑
+        setInterval(() => {
+            if (timerSeconds > 0) {
+                timerSeconds--;
+                const h = Math.floor(timerSeconds / 3600).toString().padStart(2, '0');
+                const m = Math.floor((timerSeconds % 3600) / 60).toString().padStart(2, '0');
+                const s = (timerSeconds % 60).toString().padStart(2, '0');
+                document.getElementById('timer').innerText = `${h}:${m}:${s}`;
+            }
+        }, 1000);
+
+        // 核心执行逻辑
+        async function runAllTasks() {
+            // 检查次数
+            if (remainingRuns <= 0) {
+                alert("考试次数已用尽！");
+                return;
+            }
+
+            // 获取输入
+            const p1 = document.getElementById('input-task1').value.trim();
+            const p2 = document.getElementById('input-task2').value.trim();
+            const p3 = document.getElementById('input-task3').value.trim();
+
+            if (!p1 || !p2 || !p3) {
+                alert("请先完善所有 3 个任务的提示词后再执行！");
+                return;
+            }
+
+            // 锁定界面
+            remainingRuns--;
+            document.getElementById('remain-count').innerText = remainingRuns;
+            if(remainingRuns === 0) document.getElementById('remain-count').style.color = 'red';
+            
+            toggleInputs(false);
+            const consoleDiv = document.getElementById('console-log');
+            consoleDiv.innerHTML = ''; // 清屏
+            
+            try {
+                // 任务 1 执行
+                updateStatus("EXECUTING TASK 1...");
+                logToConsole("SYSTEM", "正在初始化 AI 模型上下文...", "c-yellow");
+                await wait(800);
+                
+                logToConsole("TASK 1 > PROMPT", p1, "c-blue");
+                await wait(1500);
+                logToConsole("TASK 1 > OUTPUT", "提取关键参数成功：\n1. 模型名称: GPT-4o\n2. 能力: 文本/音频/图像端到端实时处理\n3. 速度提升: 2倍\n4. 成本降低: 50%\n5. 新功能: 实时情绪识别", "c-blue");
+
+                // 任务 2 执行
+                await wait(1000);
+                updateStatus("EXECUTING TASK 2...");
+                logToConsole("TASK 2 > PROMPT", p2, "c-purple");
+                logToConsole("SYSTEM", "正在传递 Task 1 的结果至 Task 2...", "c-yellow");
+                await wait(1500);
+                logToConsole("TASK 2 > OUTPUT", "【重磅！GPT-4o来了🚀】速度快2倍，成本只要一半！😱 还能听懂你的语气情绪，实时丝滑对话。这波更新太炸了，Siri危？🤖 #OpenAI #GPT4o #黑科技", "c-purple");
+
+                // 任务 3 执行
+                await wait(1000);
+                updateStatus("EXECUTING TASK 3...");
+                logToConsole("TASK 3 > PROMPT", p3, "c-green");
+                await wait(1500);
+                const jsonResult = JSON.stringify({
+                    "title": "OpenAI 发布 GPT-4o",
+                    "summary": "GPT-4o 实现了全模态实时交互，性能翻倍且成本减半。",
+                    "tags": ["AI", "LLM", "Tech News"]
+                }, null, 2);
+                logToConsole("TASK 3 > OUTPUT", jsonResult, "c-green");
+
+                // 结束
+                updateStatus("COMPLETED");
+                logToConsole("SYSTEM", "✅ 所有任务执行完毕。", "c-yellow");
+
+            } catch (e) {
+                logToConsole("ERROR", "执行中断", "red");
+            } finally {
+                // 如果还有次数，允许修改，否则保持锁定
+                if (remainingRuns > 0) toggleInputs(true);
+            }
+        }
+
+        // 工具函数：写入控制台
+        function logToConsole(meta, text, colorClass) {
+            const div = document.createElement('div');
+            div.className = 'log-item';
+            div.innerHTML = `
+                <div class="log-meta ${colorClass}">[${meta}]</div>
+                <div class="log-text ${colorClass}">${text}</div>
+            `;
+            const consoleDiv = document.getElementById('console-log');
+            consoleDiv.appendChild(div);
+            consoleDiv.scrollTop = consoleDiv.scrollHeight;
+        }
+
+        // 工具函数：更新状态栏
+        function updateStatus(text) {
+            document.getElementById('status-indicator').innerText = text;
+        }
+
+        // 工具函数：延迟
+        function wait(ms) {
+            return new Promise(r => setTimeout(r, ms));
+        }
+
+        // 工具函数：锁定/解锁输入
+        function toggleInputs(enable) {
+            document.querySelectorAll('textarea').forEach(t => t.disabled = !enable);
+            const btn = document.getElementById('btn-run');
+            if (enable) {
+                btn.disabled = false;
+                btn.innerHTML = '<span class="btn-text">🚀 执行所有提示词</span>';
+                document.getElementById('status-indicator').innerText = "READY";
+            } else {
+                btn.disabled = true;
+                btn.innerHTML = '<div class="spinner"></div> 执行中...';
+            }
+        }
+    </script>
+</body>
+</html>
